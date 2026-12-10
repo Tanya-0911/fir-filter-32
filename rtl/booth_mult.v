@@ -63,7 +63,19 @@ module booth_mul_csa (
     csa csa6(s5, c5, c4, s6, c6);
 
     // Temporary final addition for functional verification.
-    // We will replace this with the Han-Carlson adder later.
-    assign P = s6 + c6;
+ 
+    // Final carry-propagate addition using Han-Carlson adder
+wire [39:0] final_sum;
+wire final_cout;
+
+han_carlson_40 final_adder (
+    .A(s6),
+    .B(c6),
+    .Cin(1'b0),
+    .Sum(final_sum),
+    .Cout(final_cout)
+);
+
+assign P = final_sum;
 
 endmodule
