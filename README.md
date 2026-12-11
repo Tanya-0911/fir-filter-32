@@ -220,6 +220,6 @@ Prefer exported diagrams and plots over photographs of a screen. Crop terminal s
 
 ## 12. Author
 
-**Author:** [Your Name]  
+**Author:** Tanya  
 **Project:** 31-Tap Symmetric FIR Filter  
 **Language:** Verilog / SystemVerilog
