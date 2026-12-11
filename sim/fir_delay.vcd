@@ -1,0 +1,94 @@
+$date
+	Thu Dec 10 14:35:45 2026
+$end
+$version
+	Icarus Verilog
+$end
+$timescale
+	1ps
+$end
+$scope module tb_fir_top $end
+$var reg 1 ! clk $end
+$var reg 1 " rst $end
+$var reg 16 # x_in [15:0] $end
+$var integer 32 $ i [31:0] $end
+$scope module dut $end
+$var wire 1 ! clk $end
+$var wire 1 " rst $end
+$var wire 16 % x_in [15:0] $end
+$var integer 32 & i [31:0] $end
+$upscope $end
+$upscope $end
+$enddefinitions $end
+$comment Show the parameter values. $end
+$dumpall
+$end
+#0
+$dumpvars
+b11111 &
+b0 %
+bx $
+b0 #
+1"
+0!
+$end
+#5000
+b11111 &
+1!
+#10000
+0!
+#12000
+b1 $
+0"
+#15000
+b11111 &
+1!
+#20000
+b10 $
+b1010 #
+b1010 %
+0!
+#25000
+b11111 &
+1!
+#30000
+b11 $
+b10100 #
+b10100 %
+0!
+#35000
+b11111 &
+1!
+#40000
+b100 $
+b11110 #
+b11110 %
+0!
+#45000
+b11111 &
+1!
+#50000
+b101 $
+b101000 #
+b101000 %
+0!
+#55000
+b11111 &
+1!
+#60000
+b110 $
+b110010 #
+b110010 %
+0!
+#65000
+b11111 &
+1!
+#70000
+b0 #
+b0 %
+0!
+#75000
+b11111 &
+1!
+#80000
+0!

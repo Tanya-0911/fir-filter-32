@@ -1,12 +1,12 @@
 
 module booth_mul_csa (
-    input  wire signed [15:0] A,
+    input  wire signed [16:0] A,
     input  wire signed [15:0] B,
     output wire signed [39:0] P
 );
 
     // Sign-extend A to 40 bits before shifting.
-    wire signed [39:0] A_ext = {{24{A[15]}}, A};
+    wire signed [39:0] A_ext = {{23{A[16]}}, A};
 
     // Append zero to the multiplier for Booth recoding.
     wire signed [17:0] B_ext = {B[15], B, 1'b0};

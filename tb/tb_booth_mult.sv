@@ -3,10 +3,11 @@
 
 module tb_booth_mult;
 
-    reg signed [15:0] A, B;
+    reg signed [16:0] A;
+    reg signed [15:0] B;
     wire signed [39:0] P;
 
-    reg signed [31:0] expected_32;
+    reg signed [63:0] expected_wide;
     reg signed [39:0] expected_P;
 
     integer i;
@@ -18,15 +19,18 @@ module tb_booth_mult;
     );
 
     task check_case;
-        input signed [15:0] test_A;
+        input signed [16:0] test_A;
         input signed [15:0] test_B;
 
         begin
             A = test_A;
             B = test_B;
 
-            expected_32 = test_A * test_B;
-            expected_P = {{8{expected_32[31]}}, expected_32};
+            expected_wide =
+                {{47{test_A[16]}}, test_A} *
+                {{48{test_B[15]}}, test_B};
+
+            expected_P = expected_wide[39:0];
 
             #1;
 
@@ -38,10 +42,6 @@ module tb_booth_mult;
                 $display("Expected = %h", expected_P);
                 $fatal(1);
             end
-            else begin
-                $display("PASS: A=%0d B=%0d Product=%0d",
-                         A, B, P);
-            end
         end
     endtask
 
@@ -50,27 +50,25 @@ module tb_booth_mult;
         $dumpfile("sim/booth.vcd");
         $dumpvars(0, tb_booth_mult);
 
-        // Directed tests from the report.
-        check_case(25, 4);
-        check_case(-12, 7);
-        check_case(-15, -3);
+        // Directed tests
+        check_case(17'sd0, 16'sd1234);
+        check_case(17'sd1, -16'sd1);
+        check_case(17'sd65534, 16'sd2);
+        check_case(-17'sd65536, 16'sd2);
+        check_case(17'sd131070, 16'sd32767);
+        check_case(-17'sd65536, -16'sd32768);
 
-        check_case(0, 1234);
-        check_case(1, -1);
+        // Boundary tests
+        check_case(17'sd65535, 16'sd1);
+        check_case(-17'sd65536, 16'sd1);
 
-        check_case(32767, 1);
-        check_case(-32768, 1);
-
-        check_case(32767, 32767);
-        check_case(-32768, -32768);
-
-        // Random tests.
-        for (i = 0; i < 100; i = i + 1) begin
+        // Random tests
+        for (i = 0; i < 500; i = i + 1) begin
             check_case($urandom, $urandom);
         end
 
         $display("--------------------------------");
-        $display("ALL BOOTH MULTIPLIER TESTS PASSED");
+        $display("ALL 17x16 BOOTH TESTS PASSED");
         $display("--------------------------------");
 
         $finish;
