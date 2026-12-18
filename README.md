@@ -1,225 +1,320 @@
-# 31-Tap Symmetric FIR Filter
+# Advanced UART IP Core with AXI4-Lite Interface
 
-A Verilog RTL reconstruction of a 31-tap symmetric Finite Impulse Response (FIR) filter. The design is based on the supplied laboratory project report and is being rebuilt and verified module by module.
+An RTL-based UART IP Core implemented in Verilog, featuring an AXI4-Lite slave interface, configurable baud rate, independent transmitter and receiver modules, programmable control registers, and interrupt generation.
 
-> **Project status:** Core arithmetic and supporting blocks have passed their current simulation testbenches. The complete top-level FIR integration, coefficient cross-check, end-to-end response validation, and final synthesis measurements are still in progress. Do not interpret this repository as a fully verified end-to-end implementation until those steps are complete.
+The project focuses on modular RTL design, synchronous digital systems, bus protocol integration, and functional verification using simulation.
 
-## 1. Project overview
+## Project Overview
 
-The filter processes signed 16-bit input samples and uses coefficient symmetry to reduce the number of multiplications. Instead of multiplying all 31 delayed samples independently, it adds symmetric sample pairs and multiplies those pair sums by the corresponding coefficients. The centre sample is multiplied separately.
+This project implements a UART peripheral that allows a processor or external bus master to configure and communicate with a UART device through an AXI4-Lite interface.
 
-The report describes three selectable filter modes:
+The design supports:
+- 8-bit UART serial transmission and reception.
+- Configurable baud-rate divisor.
+- Independent UART transmitter and receiver.
+- AXI4-Lite read and write transactions.
+- Memory-mapped control and status registers.
+- Interrupt generation for UART events.
+- FIFO implementation for independent buffering experiments.
 
-| Mode | Filter | Reported frequency range |
-|---|---|---|
-| `2'b00` | Low-pass filter (LPF) | 5 kHz cutoff |
-| `2'b01` | High-pass filter (HPF) | 5 kHz cutoff |
-| `2'b10` | Band-pass filter (BPF) | 4–8 kHz passband |
+## Architecture
 
-The report specifies a 48 kHz sampling frequency. The Nyquist frequency is therefore 24 kHz.
+The design consists of the following modules:
 
-## 2. Design specifications
-
-| Parameter | Value |
+| Module | Description |
 |---|---|
-| FIR length | 31 taps |
-| Filter structure | Symmetric FIR |
-| Input sample width | 16-bit signed |
-| Coefficient count | 16 (15 symmetric-pair coefficients and one centre coefficient) |
-| Pair-sum width | 17-bit signed |
-| Multiplier architecture | Radix-4 Booth |
-| Multiplier operands | 17-bit signed × 16-bit signed |
-| Product / accumulation datapath | 40 bits |
-| Filter modes | LPF, HPF, BPF |
-| Sampling frequency in report | 48 kHz |
-| Output operation shown in report | Add rounding offset, then select bits `[31:16]` |
+| `axi_lite_slave.v` | Handles AXI4-Lite read and write transactions. |
+| `uart_registers.v` | Implements memory-mapped UART control and status registers. |
+| `baud_generator.v` | Generates baud-rate timing pulses for transmission. |
+| `uart_tx.v` | Serializes 8-bit parallel data into UART frames. |
+| `uart_rx.v` | Receives UART frames and reconstructs parallel data. |
+| `fifo.v` | Implements a parameterized FIFO buffer. |
+| `interrupt_controller.v` | Generates interrupts for UART events. |
+| `uart_top.v` | Integrates the complete UART peripheral. |
 
-The report's top-level output logic shows a rounding offset of `2^15` followed by extraction of accumulator bits `[31:16]`. The exact signedness, overflow behaviour, and cycle alignment will be checked during top-level reconstruction.
-
-## 3. Architecture
-
-The intended datapath, following the report, is:
-
-1. **31-sample delay line** — stores the current and previous 30 input samples.
-2. **Symmetric pair pre-adders** — forms 15 sums:
-   `x_reg[0] + x_reg[30]`, `x_reg[1] + x_reg[29]`, …, `x_reg[14] + x_reg[16]`.
-3. **Centre-sample path** — uses `x_reg[15]` as the sixteenth multiplier input.
-4. **Coefficient selection** — selects the 16 coefficients for LPF, HPF, or BPF mode.
-5. **Parallel multiplier bank** — 16 signed 17×16-bit radix-4 Booth multipliers.
-6. **Carry-save accumulation** — compresses the 16 products into two 40-bit operands.
-7. **Final adder** — adds the two remaining operands.
-8. **Rounding and output register** — adds the rounding offset and registers the selected output bits, as shown in the report.
-
-### Architecture diagram
-
-**Attach image:** `docs/images/fir_architecture.png`
-
-Create a clean block diagram showing the delay line, 15 symmetric pair adders, centre-sample path, coefficient ROM / mode selection, 16 Booth multipliers, CSA accumulation tree, final adder, rounding, and registered output. Label the key widths (16, 17, and 40 bits). Make the diagram match the final RTL once top-level integration is complete.
-
-## 4. RTL modules
-
-The reconstruction currently contains or is expected to contain these modules:
-
-| File | Purpose |
-|---|---|
-| `rtl/csa.v` | 40-bit carry-save adder |
-| `rtl/black_gray_cells.v` | Black and gray prefix cells |
-| `rtl/han_carlson_40.v` | 40-bit final-adder implementation; topology still requires independent audit |
-| `rtl/booth_mult.v` | Signed radix-4 Booth multiplier with CSA partial-product reduction |
-| `rtl/fir_top.v` | 31-sample delay line; to be extended to the complete FIR top module |
-| `rtl/fir_coeffs.v` | Coefficient lookup for the three filter modes |
-| `rtl/fir_pair_sum.v` | 16-bit signed symmetric pair addition producing a 17-bit result |
-| `rtl/fir_mult_bank.v` | Bank of 16 parallel Booth multipliers |
-| `rtl/fir_accumulator.v` | 16-product, 40-bit CSA accumulation tree |
-
-Update this table if filenames or module boundaries change during final integration.
-
-## 5. Verification
-
-Simulation is being performed with Icarus Verilog. GTKWave is used to inspect selected waveforms. Yosys will be used for synthesis and structural statistics.
-
-### Current module-level results
-
-The following test results have been reported during development:
-
-- CSA arithmetic test: passed (directed and random vectors).
-- Radix-4 Booth multiplier test: passed (17×16 signed tests, including random vectors).
-- 31-sample delay-line test: passed.
-- Coefficient ROM test: passed for address coverage and known-value checks performed so far; full coefficient-by-coefficient comparison against the report remains necessary.
-- Symmetric pair-sum test: passed.
-- 16-multiplier bank test: passed for the current test vectors.
-- 16-product accumulator test: passed (4 directed and 1,000 random test cases).
-
-These are module-level simulation results, not proof of complete filter correctness. The Han–Carlson prefix topology and the final top-level coefficient/data alignment must be independently checked. End-to-end impulse, step, and frequency-response tests are still required.
-
-### Test evidence to attach
-
-Save screenshots in `docs/images/`:
-
-| Suggested filename | What the screenshot should show |
-|---|---|
-| `csa_test_pass.png` | Terminal output showing the CSA testbench passes |
-| `booth_multiplier_test_pass.png` | Terminal output showing the 17×16 Booth tests pass |
-| `delay_line_test_pass.png` | Terminal output showing the 31-sample delay-line test passes |
-| `pair_sum_test_pass.png` | Terminal output showing the symmetric pair-sum test passes |
-| `multiplier_bank_test_pass.png` | Terminal output showing all 16 multiplier instances pass |
-| `accumulator_test_pass.png` | Terminal output showing 4 directed and 1,000 random accumulator tests pass |
-| `delay_line_waveform.png` | GTKWave view showing input samples shifting through `x_reg[0]` onward |
-| `booth_waveform.png` | GTKWave view of representative signed operands and the multiplier product |
-| `fir_impulse_response.png` | End-to-end impulse-response waveform after the complete top-level is verified |
-| `fir_frequency_response.png` | MATLAB / Python frequency-response plot generated from the verified coefficient set |
-| `yosys_statistics.png` | Yosys synthesis statistics for the final top-level design |
-
-Only add the end-to-end response and synthesis screenshots after those tests have actually been run. Do not create screenshots with fabricated results.
-
-## 6. Tools
-
-- Verilog / SystemVerilog RTL
-- Icarus Verilog — simulation
-- GTKWave — waveform inspection
-- Yosys — synthesis and hardware statistics
-- WSL Ubuntu — development environment
-
-The original report also references Xilinx Vivado and LTspice. Add them to the implemented-tools list only if they are actually used for this reconstructed version.
-
-## 7. Repository layout
-
-Suggested structure:
+### Block Diagram
 
 ```text
-fir-filter-reconstruction/
+                 AXI4-Lite Interface
+                         |
+                         v
+                  AXI4-Lite Slave
+                         |
+                         v
+                   UART Registers
+                         |
+             +-----------+-----------+
+             |                       |
+             v                       v
+       Baud Generator            UART RX
+             |                       |
+             v                       |
+          UART TX                    |
+             |                       |
+             +----------+------------+
+                        |
+                 Interrupt Controller
+                        |
+                       IRQ
+```
+
+The UART transmitter and receiver connect to external serial TX and RX pins. The FIFO is implemented and independently verified but is not yet integrated into the top-level datapath.
+
+## AXI4-Lite Register Map
+
+The UART peripheral uses a memory-mapped register interface.
+
+| Address | Register | Access | Description |
+|---|---|---|---|
+| `0x00` | CTRL | Read/Write | UART, TX and RX enable controls |
+| `0x04` | STATUS | Read Only | UART transmission and reception status |
+| `0x08` | BAUD_DIV | Read/Write | Configurable baud divisor |
+| `0x0C` | TX_DATA | Write | Data to be transmitted |
+| `0x10` | RX_DATA | Read | Most recently received byte |
+
+### CTRL Register — 0x00
+
+| Bit | Description |
+|---|---|
+| 0 | UART Enable |
+| 1 | TX Enable |
+| 2 | RX Enable |
+
+### STATUS Register — 0x04
+
+| Bit | Description |
+|---|---|
+| 0 | TX Busy |
+| 1 | RX Busy |
+| 2 | TX Done |
+| 3 | RX Valid |
+| 4 | Framing Error |
+
+### BAUD_DIV Register — 0x08
+
+Stores the configurable baud divisor.
+
+The default reset value is `13`.
+
+### TX_DATA Register — 0x0C
+
+Writing an 8-bit value to this register initiates UART transmission when UART and TX are enabled and the transmitter is idle.
+
+### RX_DATA Register — 0x10
+
+Stores the most recently received 8-bit UART data value.
+
+## UART Communication
+
+The transmitter implements a standard 8N1 UART frame:
+
+- 1 start bit
+- 8 data bits
+- No parity bit
+- 1 stop bit
+
+Data is transmitted least-significant bit first.
+
+The receiver incorporates:
+- Two-stage input synchronization.
+- Start-bit validation.
+- Mid-bit start sampling.
+- Eight-bit serial data reception.
+- Stop-bit validation.
+- Framing-error detection.
+
+## Interrupt Generation
+
+The interrupt controller generates an interrupt when any of the following events occurs:
+
+- Transmission completes (`tx_done`).
+- A new byte is received (`rx_valid`).
+- A framing error occurs (`framing_error`).
+
+The current implementation uses event-based interrupt generation without programmable interrupt masks or sticky interrupt-status registers.
+
+## Verification and Simulation
+
+The project is simulated using Icarus Verilog.
+
+### Tools Used
+
+| Tool | Purpose |
+|---|---|
+| Verilog HDL | RTL implementation |
+| Icarus Verilog | RTL compilation and simulation |
+| GTKWave | Waveform analysis |
+| Yosys | Future synthesis and hardware analysis |
+| Ubuntu / WSL | Development environment |
+
+### Verified Modules
+
+The following functional tests have been completed:
+
+| Module | Verification |
+|---|---|
+| UART TX | 8N1 transmission test |
+| UART RX | Serial reception test |
+| Baud Generator | Baud tick generation |
+| FIFO | Reset, full, empty and simultaneous read/write |
+| UART Registers | Control, status, baud and data registers |
+| AXI4-Lite Slave | 9 test cases passed |
+| Interrupt Controller | Compilation and top-level integration |
+| UART Top | 6 top-level tests passed |
+
+### Top-Level Loopback Verification
+
+A complete UART loopback test was performed.
+
+The test connects the transmitter output (`uart_txd`) directly to the receiver input (`uart_rxd`).
+
+Test sequence:
+
+1. Reset the UART peripheral.
+2. Configure the baud divisor to 13.
+3. Enable UART, TX and RX through AXI4-Lite.
+4. Write `0xA5` to the TX_DATA register.
+5. Transmit the byte through the UART TX interface.
+6. Receive the transmitted byte through UART RX.
+7. Read RX_DATA through AXI4-Lite.
+8. Verify the received data and interrupt generation.
+
+**Verified result:**
+
+```text
+----------------------------------
+ UART TOP-LEVEL LOOPBACK TEST
+----------------------------------
+PASS: Reset test
+PASS: Baud divisor configuration
+PASS: UART TX/RX enable
+INFO: Transmitting 0xA5
+PASS: UART loopback reception
+PASS: AXI RX_DATA verification
+PASS: Interrupt generation
+----------------------------------
+ ALL UART TOP-LEVEL TESTS PASSED
+----------------------------------
+```
+
+The integrated design successfully transmitted and received `0xA5` and verified the received value through the AXI4-Lite interface.
+
+Note: Additional multi-pattern and consecutive-byte verification is planned.
+
+## Repository Structure
+
+```text
+advanced-uart-ip/
+│
 ├── rtl/
-│   ├── black_gray_cells.v
-│   ├── booth_mult.v
-│   ├── csa.v
-│   ├── fir_accumulator.v
-│   ├── fir_coeffs.v
-│   ├── fir_mult_bank.v
-│   ├── fir_pair_sum.v
-│   ├── fir_top.v
-│   └── han_carlson_40.v
+│   ├── axi_lite_slave.v
+│   ├── uart_registers.v
+│   ├── baud_generator.v
+│   ├── uart_tx.v
+│   ├── uart_rx.v
+│   ├── fifo.v
+│   ├── interrupt_controller.v
+│   └── uart_top.v
+│
 ├── tb/
-│   ├── tb_booth_mult.sv
-│   ├── tb_csa.sv
-│   ├── tb_fir_accumulator.sv
-│   ├── tb_fir_mult_bank.sv
-│   ├── tb_fir_top.sv
-│   ├── tb_fir_pair_sum.sv
-│   └── tb_han_carlson.sv
+│   ├── tb_baud_generator.sv
+│   ├── tb_uart_tx.sv
+│   ├── tb_uart_rx.sv
+│   ├── tb_fifo.sv
+│   ├── tb_uart_registers.sv
+│   ├── tb_axi_lite_slave.sv
+│   └── tb_uart_top.sv
+│
 ├── sim/
-├── results/
+│   └── Simulation executables
+│
 ├── docs/
-│   └── images/
+│   └── Design documentation and diagrams
+│
 └── README.md
 ```
 
-Keep generated simulation executables and temporary files out of version control. Add an appropriate `.gitignore`.
+## Running the Simulation
 
-## 8. Running simulations
-
-Run commands from the repository root. Example commands for the current module testbenches:
-
-### CSA
+Clone the repository:
 
 ```bash
-iverilog -g2012 -o sim/csa_test rtl/csa.v tb/tb_csa.sv
-vvp sim/csa_test
+git clone https://github.com/YOUR_USERNAME/advanced-uart-ip-axi4-lite.git
+
+cd advanced-uart-ip-axi4-lite
 ```
 
-### Booth multiplier
+Compile the integrated UART design:
 
 ```bash
-iverilog -g2012 -o sim/booth_test \
-  rtl/csa.v rtl/black_gray_cells.v rtl/han_carlson_40.v \
-  rtl/booth_mult.v tb/tb_booth_mult.sv
-vvp sim/booth_test
+iverilog -g2012 -Wall -s uart_top -o sim/uart_top_compile \
+rtl/baud_generator.v \
+rtl/uart_tx.v \
+rtl/uart_rx.v \
+rtl/uart_registers.v \
+rtl/axi_lite_slave.v \
+rtl/interrupt_controller.v \
+rtl/uart_top.v
 ```
 
-### Accumulator
+Compile the top-level testbench:
 
 ```bash
-iverilog -g2012 -o sim/fir_accumulator_test \
-  rtl/csa.v rtl/black_gray_cells.v rtl/han_carlson_40.v \
-  rtl/fir_accumulator.v tb/tb_fir_accumulator.sv
-vvp sim/fir_accumulator_test
+iverilog -g2012 -Wall -s tb_uart_top -o sim/uart_top_test \
+rtl/baud_generator.v \
+rtl/uart_tx.v \
+rtl/uart_rx.v \
+rtl/uart_registers.v \
+rtl/axi_lite_slave.v \
+rtl/interrupt_controller.v \
+rtl/uart_top.v \
+tb/tb_uart_top.sv
 ```
 
-Use the corresponding testbench and RTL dependencies for the other modules. Update these commands if the testbench filenames or module dependencies change.
+Run simulation:
 
-## 9. Remaining work
+```bash
+vvp sim/uart_top_test
+```
 
-- [ ] Cross-check all 16 coefficient values and their ordering against the original report.
-- [ ] Reproduce the exact CSA tree connections from the report and verify that every product is included.
-- [ ] Audit the 40-bit final-adder prefix topology against a trusted arithmetic reference over extensive directed and random tests.
-- [ ] Complete the top-level `fir_filter_31tap_sym` module.
-- [ ] Verify reset behaviour, mode selection, pipeline latency, signed arithmetic, rounding, and output slicing.
-- [ ] Run end-to-end impulse and step-response tests.
-- [ ] Generate and inspect LPF, HPF, and BPF frequency responses using the verified coefficients.
-- [ ] Run Yosys synthesis and record cell / logic statistics.
-- [ ] If available, run timing and resource analysis in the intended FPGA toolchain.
-- [ ] Add final screenshots and update the verification table with actual results.
+## Future Improvements
 
-## 10. Results and performance
+The following improvements are planned:
 
-No area, maximum-frequency, latency, power, or percentage-improvement claims are made in this README because final synthesis and timing measurements have not yet been completed.
+- [ ] Test multiple UART data patterns (`0x00`, `0xFF`, `0x55`, `0xAA`, `0xA5`).
+- [ ] Verify consecutive-byte transmission.
+- [ ] Integrate FIFO buffering into the UART datapath.
+- [ ] Implement programmable interrupt enable and status registers.
+- [ ] Improve AXI4-Lite protocol verification and corner-case coverage.
+- [ ] Add more comprehensive framing-error and reset tests.
+- [ ] Perform Yosys synthesis and inspect hardware resource utilization.
+- [ ] Perform timing analysis.
+- [ ] Explore FPGA implementation.
 
-When reporting results, include the tool and version, target device (if applicable), clock constraint, synthesis settings, and the exact baseline used for comparison. Distinguish simulated functionality from post-synthesis or post-implementation measurements.
+## Learning Outcomes
 
-## 11. Project images checklist
+This project provides practical experience in:
 
-Before publishing the repository, aim to include:
+- RTL design using Verilog.
+- Finite State Machine implementation.
+- UART serial communication protocols.
+- AXI4-Lite bus interface design.
+- Memory-mapped peripheral architecture.
+- FIFO design and verification.
+- Digital timing and baud-rate generation.
+- Functional verification using SystemVerilog testbenches.
+- Modular hardware integration and debugging.
 
-1. **Architecture diagram** — the full datapath and bit widths.
-2. **RTL screenshots** — only a few readable, relevant excerpts (Booth recoding / partial-product generation, CSA tree, and top-level symmetry).
-3. **Simulation pass screenshots** — terminal output for key module tests.
-4. **GTKWave screenshots** — delay-line shifting and representative arithmetic waveforms.
-5. **Filter response plots** — LPF, HPF, and BPF magnitude responses, generated from the final verified coefficients.
-6. **Synthesis report screenshot** — Yosys statistics, and FPGA timing/resource reports if available.
+## Project Status
 
-Prefer exported diagrams and plots over photographs of a screen. Crop terminal screenshots so the command and complete pass summary are visible. Avoid uploading all 37 pages of the original report; include only project-owned diagrams, concise evidence, and any material you have permission to share.
+**Current status: Functional RTL integration and initial top-level verification completed.**
 
-## 12. Author
+The UART IP Core has passed individual module tests and an end-to-end AXI-to-UART loopback test. Further verification, synthesis, and FPGA implementation remain planned.
+
+---
 
 **Author:** Tanya  
-**Project:** 31-Tap Symmetric FIR Filter  
-**Language:** Verilog / SystemVerilog
+**Project:** Advanced UART IP Core with AXI4-Lite Interface  
+**Domain:** Digital Design | RTL Design | Design Verification | VLSI  
+**Languages:** Verilog, SystemVerilog  
+**Tools:** Icarus Verilog, GTKWave, Yosys, Ubuntu/WSL
